@@ -5,9 +5,8 @@ PKG_VERSION:=10.0.9
 PKG_RELEASE:=1
 
 PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.gz
-PKG_SOURCE_URL:=https://codeload.github.com/kenzok8/trojan-plus/tar.gz/962e2bcc2b415ce390a2e9b61af4aba9734dcfb1?
-PKG_HASH:=c720e12aa1361bf84aeaaef0292df9a76d1feb598e4dcb3bf8ae564a468aeac1
-PKG_BUILD_DIR:=$(BUILD_DIR)/trojan-plus-962e2bcc2b415ce390a2e9b61af4aba9734dcfb1
+PKG_SOURCE_URL:=https://codeload.github.com/kenzok8/trojan-plus/tar.gz/v$(PKG_VERSION)?
+PKG_HASH:=53bf541df505b5fe9a47821a86cb67835475611eaba1bda42a1527ace6fd659c
 
 PKG_BUILD_PARALLEL:=1
 PKG_BUILD_DEPENDS:=openssl
