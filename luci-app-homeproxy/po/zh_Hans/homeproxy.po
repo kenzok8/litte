@@ -319,6 +319,10 @@ msgstr "Cisco 公共DNS (DoH)"
 msgid "Clean log"
 msgstr "清空日志"
 
+#: luci-app-homeproxy/htdocs/luci-static/resources/view/homeproxy/status.js:338
+msgid "Close"
+msgstr "关闭"
+
 #: luci-app-homeproxy/root/usr/share/luci/menu.d/luci-app-homeproxy.json:14
 msgid "Client Settings"
 msgstr "客户端设置"
@@ -1398,6 +1402,11 @@ msgstr "节点"
 msgid "Node Settings"
 msgstr "节点设置"
 
+#: luci-app-homeproxy/htdocs/luci-static/resources/view/homeproxy/status.js:313
+#: luci-app-homeproxy/htdocs/luci-static/resources/view/homeproxy/status.js:447
+msgid "Node information"
+msgstr "节点信息"
+
 #: luci-app-homeproxy/htdocs/luci-static/resources/view/homeproxy/node.js:1720
 msgid "Nodes"
 msgstr "节点"
@@ -1619,6 +1628,10 @@ msgstr "运行中"
 #: luci-app-homeproxy/htdocs/luci-static/resources/view/homeproxy/node.js:1136
 msgid "Random version will be used if empty."
 msgstr "如留空，则使用随机版本。"
+
+#: luci-app-homeproxy/htdocs/luci-static/resources/view/homeproxy/status.js:333
+msgid "Refresh"
+msgstr "刷新"
 
 #: luci-app-homeproxy/htdocs/luci-static/resources/view/homeproxy/status.js:409
 msgid "Refresh every %s seconds."

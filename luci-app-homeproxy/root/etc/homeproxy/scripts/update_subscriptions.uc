@@ -56,6 +56,39 @@ const sing_features = ubus.call('luci.homeproxy', 'singbox_get_features', {}) ||
 
 /* Log */
 system(`mkdir -p ${RUN_DIR}`);
+const node_log = open(RUN_DIR + '/subscription-nodes.log', 'w', 0600);
+const node_log_limit = 256 * 1024;
+let node_log_size = 0, node_log_truncated = false;
+
+function log_node_detail(line) {
+	if (!node_log || node_log_truncated)
+		return;
+	line = replace(line, /[[:cntrl:]]/g, ' ') + '\n';
+	try {
+		if (node_log_size + length(line) > node_log_limit - 50) {
+			node_log.write('Node information truncated at 256 KiB.\n');
+			node_log_truncated = true;
+			return;
+		}
+		if (node_log.write(line) !== length(line))
+			node_log_truncated = true;
+		node_log_size += length(line);
+	} catch (e) {
+		node_log_truncated = true;
+	}
+}
+
+function subscription_origin(url) {
+	const parts = match(url, /^(https?):\/\/([^\/?#[:space:]@]*@)?(\[[0-9a-f:.]+\]|[a-z0-9._-]+)(:[0-9]{1,5})?([\/?#]|$)/i);
+	return parts ? lc(parts[1]) + '://' + parts[3] + (parts[4] || '') + '/' : '(unknown origin)';
+}
+
+function describe_node(node) {
+	const label = substr(node.label || '(unnamed node)', 0, 160);
+	const address = index(node.address || '', ':') >= 0 ? '[' + node.address + ']' : node.address;
+	return label + (address ? sprintf(' [%s %s:%s]', node.type, address, node.port) : '');
+}
+
 function log(...args) {
 	const logfile = open(`${RUN_DIR}/homeproxy.log`, 'a');
 	if (!logfile)
@@ -76,9 +109,10 @@ function log_error(prefix, error) {
 	log(sprintf('%s: %s: %s', prefix, error_type, substr(error_message, 0, 160)));
 }
 
-let node_rejections = {};
+let node_rejections = {}, node_rejection;
 function reject_node(reason) {
 	node_rejections[reason] = (node_rejections[reason] || 0) + 1;
+	node_rejection = reason;
 	return null;
 }
 
@@ -997,8 +1031,9 @@ function main() {
 	const seen_urls = {};
 	for (let configured_url in subscription_urls) {
 		const url = replace(configured_url, /#.*$/, '');
+		const source = subscription_origin(url);
 		if (seen_urls[url]) {
-			log(sprintf('Skipping duplicate subscription %s.', md5(url)));
+			log(sprintf('Skipping duplicate subscription %s.', source));
 			continue;
 		}
 		seen_urls[url] = true;
@@ -1006,11 +1041,14 @@ function main() {
 		node_cache[groupHash] = {};
 		node_config_cache[groupHash] = {};
 		reconcile_group[groupHash] = false;
+		log_node_detail(sprintf('%s Subscription %s', getTime(), source));
 
 		try {
 			const response = fetchSubscription(url, user_agent, update_proxy);
 			if (response.error) {
-				log(sprintf('Failed to fetch subscription %s (%s). Existing nodes preserved.', groupHash, response.error));
+				const reason = sprintf('Download failed (%s). Existing nodes preserved.', response.error);
+				log(sprintf('Subscription %s: %s', source, reason));
+				log_node_detail('  ' + reason);
 				continue;
 			}
 
@@ -1019,13 +1057,20 @@ function main() {
 			let count = 0, invalid = 0, filtered = 0, duplicate = 0;
 			node_rejections = {};
 			const label_occurrences = {};
+			let position = 0;
 			for (let node in nodes) {
+				position++;
+				node_rejection = null;
 				try {
 					let config;
 					if (!isEmpty(node))
 						config = parse_uri(node);
 					if (isEmpty(config)) {
 						invalid++;
+						const label = type(node) === 'object' && (node.name || node.remarks);
+						log_node_detail(sprintf('  Invalid entry #%d%s: %s.', position,
+							label ? ' (' + substr(sprintf('%s', label), 0, 160) + ')' : '',
+							node_rejection || 'unsupported or invalid node'));
 						continue;
 					}
 					config.tls_utls = realityFingerprint(config, sing_features.with_utls);
@@ -1035,11 +1080,13 @@ function main() {
 					const confHash = md5(sprintf('%J', config));
 					config.label = label;
 
-					if (filter_check(config.label))
+					if (filter_check(config.label)) {
 						filtered++;
-					else if (node_config_cache[groupHash][confHash])
+						log_node_detail('  Filtered: ' + describe_node(config));
+					} else if (node_config_cache[groupHash][confHash]) {
 						duplicate++;
-					else {
+						log_node_detail('  Duplicate: ' + describe_node(config));
+					} else {
 						const occurrence = (label_occurrences[label] || 0) + 1;
 						label_occurrences[label] = occurrence;
 						const nameHash = md5(groupHash + ':' + label +
@@ -1047,6 +1094,7 @@ function main() {
 
 						if (node_cache[groupHash][nameHash]) {
 							duplicate++;
+							log_node_detail('  Duplicate: ' + describe_node(config));
 							continue;
 						}
 
@@ -1062,26 +1110,33 @@ function main() {
 						node_cache[groupHash][nameHash] = config;
 
 						count++;
+						log_node_detail('  Accepted: ' + describe_node(config));
 					}
 				} catch (e) {
 					invalid++;
 					reject_node('node parsing error');
+					log_node_detail(sprintf('  Invalid entry #%d: node parsing error.', position));
 				}
 			}
 			reconcile_group[groupHash] = invalid === 0;
 
 			const reasons = map(keys(node_rejections), (reason) => sprintf('%s: %d', reason, node_rejections[reason]));
-			log(sprintf('Subscription %s: %d/%d accepted, %d invalid, %d filtered, %d duplicate.%s%s',
-				groupHash, count, length(nodes), invalid, filtered, duplicate,
+			const summary = sprintf('%d/%d accepted, %d invalid, %d filtered, %d duplicate.%s%s',
+				count, length(nodes), invalid, filtered, duplicate,
 				length(reasons) ? ' Reasons: ' + join(', ', reasons) + '.' : '',
-				!count || invalid ? ' Preserving unmatched nodes.' : ''));
+				!count || invalid ? ' Preserving unmatched nodes.' : '');
+			log(sprintf('Subscription %s: %s', source, summary));
+			log_node_detail('  ' + summary);
+			log_node_detail('');
 		} catch (e) {
-			log_error(sprintf('Failed to process subscription %s', groupHash), e);
+			log_error(sprintf('Failed to process subscription %s', source), e);
+			log_node_detail('  Failed to process subscription. Existing unmatched nodes preserved.');
 		}
 	}
 
 	if (isEmpty(node_result)) {
 		log('No usable subscription nodes found. Existing configuration preserved.');
+		log_node_detail('No usable subscription nodes found. Existing configuration preserved.');
 		return false;
 	}
 
@@ -1099,6 +1154,7 @@ function main() {
 		node.label = reserveUniqueLabel(label_state.used, node.label, node.__section_id);
 
 	let added = 0, removed = 0, updated = label_state.changed, save_failed = 0;
+	log_node_detail('Changes to saved nodes:');
 	uci.foreach(uciconfig, ucinode, (cfg) => {
 		/* Nodes created by the user */
 		if (!cfg.grouphash)
@@ -1108,6 +1164,7 @@ function main() {
 		if (!(cfg.grouphash in node_cache)) {
 			uci.delete(uciconfig, cfg['.name']);
 			removed++;
+			log_node_detail('  Removed (subscription deleted): ' + describe_node(cfg));
 			return null;
 		}
 
@@ -1121,6 +1178,7 @@ function main() {
 				return null;
 			uci.delete(uciconfig, cfg['.name']);
 			removed++;
+			log_node_detail('  Removed: ' + describe_node(cfg));
 		} else {
 			const next = cached_group[cfg['.name']];
 			let changed = false;
@@ -1137,8 +1195,10 @@ function main() {
 				}
 
 			next.isExisting = true;
-			if (changed)
+			if (changed) {
 				updated++;
+				log_node_detail('  Updated: ' + describe_node(next));
+			}
 		}
 	});
 
@@ -1155,9 +1215,11 @@ function main() {
 			});
 
 			added++;
+			log_node_detail('  Added: ' + describe_node(node));
 		} catch (e) {
 			uci.delete(uciconfig, nameHash);
 			save_failed++;
+			log_node_detail('  Write failed: ' + describe_node(node));
 		}
 	});
 
@@ -1166,33 +1228,45 @@ function main() {
 	const config_changed = !isEmpty(uci.changes(uciconfig));
 	if (!config_changed) {
 		log(sprintf('Subscription configuration is unchanged (%d node writes failed).', save_failed));
+		log_node_detail('  No changes saved.');
 		return;
 	}
 	if (uci.commit(uciconfig) !== true) {
 		log('Failed to save subscription changes to UCI.');
+		log_node_detail('  Failed to save changes.');
 		return false;
 	}
 	log(sprintf('Saved subscriptions: %d added, %d updated, %d removed, %d node writes failed.',
 		added, updated, removed, save_failed));
+	log_node_detail(sprintf('Saved: %d added, %d updated, %d removed, %d node writes failed.',
+		added, updated, removed, save_failed));
 	if (!service_running) {
 		log('Saved changes will be applied when HomeProxy starts.');
+		log_node_detail('Saved changes will be applied when HomeProxy starts.');
 		return;
 	}
 	if (system('/etc/init.d/homeproxy reload >/dev/null 2>&1') !== 0) {
 		log('Saved subscription changes, but the service could not apply them. See the service log.');
+		log_node_detail('Saved subscription changes, but the service could not apply them.');
 		return false;
 	}
 	log('Subscription changes applied to HomeProxy.');
+	log_node_detail('Subscription changes applied to HomeProxy.');
 }
 
 if (isEmpty(subscription_urls)) {
 	log('No subscription URLs configured.');
+	log_node_detail('No subscription URLs configured.');
 	exit(0);
 }
+log_node_detail(sprintf('%s Subscription update started (%s).', getTime(), getenv('HOMEPROXY_UPDATE_SOURCE') || 'manual'));
+let failed;
 try {
-	if (main() === false)
-		exit(1);
+	failed = main() === false;
 } catch (e) {
 	log_error('Subscription update failed', e);
-	exit(1);
+	failed = true;
 }
+log_node_detail(sprintf('%s Subscription update %s.', getTime(), failed ? 'failed' : 'completed'));
+node_log?.close();
+exit(failed ? 1 : 0);

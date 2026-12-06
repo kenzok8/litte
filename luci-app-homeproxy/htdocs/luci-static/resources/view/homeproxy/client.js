@@ -716,6 +716,9 @@ return view.extend({
 		domainRoutes.anonymous = true;
 		domainRoutes.addremove = true;
 		domainRoutes.addbtntitle = _('Add diversion group');
+		domainRoutes.modaltitle = function(section_id) {
+			return this.map.addedSection === section_id ? this.addbtntitle : null;
+		};
 		domainRoutes.nodescriptions = true;
 		domainRoutes.render = function(/* ... */) {
 			return Promise.resolve(form.GridSection.prototype.render.apply(this, arguments)).then((node) => {

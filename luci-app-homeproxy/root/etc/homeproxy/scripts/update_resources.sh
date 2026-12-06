@@ -72,14 +72,14 @@ write_result() {
 		return 0
 	fi
 	if [ "$RESULT_WRITE_FAILED" -eq 0 ]; then
-		log "Could not write update status for job $JOB_ID ($PHASE)."
+		log "Could not save the update status during $PHASE."
 		RESULT_WRITE_FAILED=1
 	fi
 	return 1
 }
 
 finish() {
-	local outcome
+	local elapsed
 	ERROR="${2:-}"
 	if [ -z "$ERROR" ] && [ -n "$FAILED_BRANCHES" ] && [ "$(date +%s)" -ge "$DEADLINE" ]; then
 		ERROR="deadline_exceeded"
@@ -102,12 +102,22 @@ finish() {
 	PHASE="finished"
 	write_result "$1"
 	case "$1" in
-	0) outcome='updated' ;;
-	3) outcome='up to date' ;;
-	4) outcome='partially updated' ;;
-	*) outcome='failed' ;;
+	0) log "Updated resources: $UPDATED_BRANCHES." ;;
+	3) log "You're already at the latest version." ;;
+	4) log "Updated resources: $UPDATED_BRANCHES. Failed: $FAILED_BRANCHES." ;;
+	*) case "$ERROR" in
+		interrupted) log "Update interrupted." ;;
+		staging_failed) log "Failed to prepare the temporary update directory." ;;
+		*) log "Resource update failed for: $FAILED_BRANCHES." ;;
+	   esac ;;
 	esac
-	log "Job $JOB_ID finished in $(($(date +%s) - STARTED_AT))s: $outcome. Updated: ${UPDATED_BRANCHES:-none}. Failed: ${FAILED_BRANCHES:-none}.${ERROR:+ Reason: $ERROR.}"
+	[ "$ERROR" != deadline_exceeded ] || log "The update exceeded its time limit."
+	elapsed=$(($(date +%s) - STARTED_AT))
+	case "$1:$APPLY_FAILED" in
+	0:0|3:0) log "Update completed in ${elapsed}s." ;;
+	4:0) log "Update completed with errors in ${elapsed}s." ;;
+	*) log "Update did not complete successfully (${elapsed}s elapsed)." ;;
+	esac
 	exit "$1"
 }
 
@@ -212,8 +222,10 @@ update_rule_set() {
 	fi
 	old_version="$(cat "$RESOURCES_DIR/$resource.ver" 2>/dev/null)"
 	if [ "$old_version" = "$version" ] && validate_rule_set "$RESOURCES_DIR/$resource.srs"; then
+		log "$resource current version: $version."
 		return 0
 	fi
+	log "$resource: downloading version $version (current: ${old_version:-not installed})."
 	if ! download "$(versioned_url "$source_url" "$version")" "$TMP_DIR/$resource.srs"; then
 		log "$resource: download of version $version failed."
 		return 1
@@ -240,8 +252,10 @@ update_dashboard() {
 	fi
 	old_version="$(cat "$DASHBOARD_DIR/dashboard.ver" 2>/dev/null)"
 	if [ "$old_version" = "$version" ] && [ -s "$DASHBOARD_DIR/index.html" ]; then
+		log "dashboard current version: $version."
 		return 0
 	fi
+	log "dashboard: downloading version $version (current: ${old_version:-not installed})."
 	if ! download "$(versioned_url "$DASHBOARD_SOURCE" "$version")" "$TMP_DIR/dashboard.zip"; then
 		log "Dashboard: download of version $version failed."
 		return 1
@@ -303,7 +317,7 @@ if [ "${1:-}" = --background ]; then
 	exit 0
 fi
 write_result 0 || exit 1
-log "Job $JOB_ID started ($UPDATE_SOURCE, budget ${UPDATE_BUDGET}s)."
+log "Update started ($UPDATE_SOURCE)."
 
 TMP_DIR="$(mktemp -d "$RUN_DIR/resources-update.XXXXXX")" || {
 	finish 1 staging_failed

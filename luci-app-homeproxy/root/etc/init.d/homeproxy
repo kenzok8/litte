@@ -478,6 +478,23 @@ restore_dnsmasq() {
 	return "$status"
 }
 
+describe_instance_result() {
+	local role="$1" before="$2" after="$3"
+	if [ -z "$after" ]; then
+		if [ -n "$before" ]; then
+			printf '%s stopped (previous PID %s).' "$role" "$before"
+		else
+			printf '%s disabled.' "$role"
+		fi
+	elif [ -z "$before" ]; then
+		printf '%s started (PID %s).' "$role" "$after"
+	elif [ "$before" = "$after" ]; then
+		printf '%s kept running (PID %s).' "$role" "$after"
+	else
+		printf '%s restarted (PID %s -> %s).' "$role" "$before" "$after"
+	fi
+}
+
 start_service() {
 	apply_failed=0
 	if [ -z "$apply_dir" ] && ! prepare_apply; then
@@ -498,7 +515,7 @@ start_service() {
 
 service_started() {
 	[ "$apply_failed" -eq 0 ] || return 1
-	local client_ready=0 expected_old_c='' expected_old_s='' failure='' rollback_failed=0 new_c new_s
+	local client_ready=0 expected_old_c='' expected_old_s='' failure='' rollback_failed=0 new_c new_s integrations=''
 	[ "${changed_c:-0}" -ne 1 ] || expected_old_c="$old_c"
 	[ "${changed_s:-0}" -ne 1 ] || expected_old_s="$old_s"
 	if ! wait_instance c "$expected_old_c"; then
@@ -538,7 +555,9 @@ service_started() {
 	if [ "$new_c" != "$old_c" ] || [ "$new_s" != "$old_s" ] ||
 	   [ "${changed_c:-0}" -eq 1 ] || [ "${changed_s:-0}" -eq 1 ] ||
 	   [ "${firewall_changed:-0}" -eq 1 ] || [ "${dns_changed:-0}" -eq 1 ]; then
-		log "Applied HomeProxy configuration (sing-box $("$PROG" version -n), client PID ${new_c:-off}, server PID ${new_s:-off}, firewall updated ${firewall_changed:-0}, dnsmasq updated ${dns_changed:-0})."
+		[ "${firewall_changed:-0}" -ne 1 ] || integrations=" Firewall reloaded."
+		[ "${dns_changed:-0}" -ne 1 ] || integrations="$integrations dnsmasq restarted."
+		log "Applied HomeProxy configuration (sing-box $("$PROG" version -n)). $(describe_instance_result Client "$old_c" "$new_c") $(describe_instance_result Server "$old_s" "$new_s")$integrations"
 	fi
 	finish_apply
 }
