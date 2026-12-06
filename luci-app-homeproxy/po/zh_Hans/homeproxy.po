@@ -1437,6 +1437,10 @@ msgstr "开启后仅名单内的设备生效，非名单内设备全部直连。
 msgid "Only process traffic from specific interfaces. Leave empty for all."
 msgstr "只处理来自指定接口的流量。留空表示全部。"
 
+#: luci-app-homeproxy/htdocs/luci-static/resources/view/homeproxy/client.js:190
+msgid "Only https:// supports a DNS URL path or query."
+msgstr "只有 https:// 支持 DNS URL 路径或查询参数。"
+
 #: luci-app-homeproxy/htdocs/luci-static/resources/view/homeproxy/client.js:578
 msgid "Open dashboard"
 msgstr "打开仪表盘"
@@ -2284,6 +2288,14 @@ msgid ""
 "Used to verify the hostname on the returned certificates unless insecure is "
 "given."
 msgstr "用于验证返回证书上的主机名。如允许不安全连接，此配置无效。"
+
+#: luci-app-homeproxy/htdocs/luci-static/resources/view/homeproxy/client.js:188
+msgid "Use a port from 1 to 65535."
+msgstr "端口必须在 1 到 65535 之间。"
+
+#: luci-app-homeproxy/htdocs/luci-static/resources/view/homeproxy/client.js:179
+msgid "Use udp://, tcp://, https://, tls://, or quic://."
+msgstr "请使用 udp://、tcp://、https://、tls:// 或 quic://。"
 
 #: luci-app-homeproxy/htdocs/luci-static/resources/view/homeproxy/node.js:1891
 msgid "User-Agent"
