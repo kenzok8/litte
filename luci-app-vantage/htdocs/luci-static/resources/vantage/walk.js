@@ -429,7 +429,7 @@ var METHODS = {
 		var current = raw.collector && raw.collectorAsked >= since;
 		var aps = current ? model.collectorAps(raw.collector) : [];
 		var took = note(w, { now: Date.now(), low: lowPower(), idle: this.walkIdle(w), localMissing: !!raw.wifiMissing,
-			missing: !!raw.wifiMissing || aps.some(function(a) { return a.state !== 'ok'; }) || (!current && this.walkOnAp()),
+			missing: !!raw.wifiMissing || aps.some(function(a) { return a.state !== 'ok' || a.incomplete; }) || (!current && this.walkOnAp()),
 			local: localCands(w.mac, this.m, raw.assoc, raw.started), aps: apCands(w.mac, aps, raw.collectorAt) });
 		if (took || w.open) keep(w);
 	},
