@@ -740,8 +740,8 @@ return baseclass.extend({
 		var phys = (vlanParent && devs[vlanParent]) || counted || d;
 		if (vlanParent && devs[vlanParent] && devs[vlanParent]['hw-tc-offload']) {
 			var ps = devs[vlanParent].statistics, vs = counted && counted.statistics;
-			var pBlind = !!(ps && vs && ((num(ps.rx_bytes) === 0 && num(vs.rx_bytes) > 0) || (num(ps.tx_bytes) === 0 && num(vs.tx_bytes) > 0)));
-			if (!pBlind) {
+			if (ps && finite(ps.rx_bytes) && finite(ps.tx_bytes) && ps.rx_bytes >= 0 && ps.tx_bytes >= 0 &&
+				!(vs && ((!ps.rx_bytes && num(vs.rx_bytes) > 0) || (!ps.tx_bytes && num(vs.tx_bytes) > 0)))) {
 				statsDev = vlanParent;
 				counted = devs[vlanParent];
 			}
@@ -1725,8 +1725,12 @@ return baseclass.extend({
 		var lans = Object.create(null);
 		arr(raw.ifaces).forEach(function(i) {
 			var d = i && (i.l3_device || i.device);
-			if (typeof d === 'string' && i.interface && !lans[d])
-				lans[d] = { name: String(i.interface), ipv4: arr(i['ipv4-address']).map(function(a) { return a && a.address ? a.address + '/' + a.mask : null; }).filter(Boolean) };
+			if (typeof d !== 'string' || !i.interface || i.up === false) return;
+			/* A DHCPv6 alias can precede the interface with the host's
+			   IPv4 subnet on the same VLAN. */
+			var ipv4 = arr(i['ipv4-address']).map(function(a) { return a && a.address ? a.address + '/' + a.mask : null; }).filter(Boolean);
+			if (!lans[d] || (!lans[d].ipv4.length && ipv4.length))
+				lans[d] = { name: String(i.interface), ipv4: ipv4 };
 		});
 		function fdbInSubnet(entry, mac) {
 			var l = entry && entry.bridge ? ((entry.vlan != null && lans[entry.bridge + '.' + entry.vlan]) || lans[entry.bridge] || null) : null;
@@ -1870,10 +1874,10 @@ return baseclass.extend({
 			var via = this.resolveUplink(raw.ifaces, devs, wlNames, gwPort, kernel);
 			if (via && via.port === gwPort) uplink = via;
 		}
-		var uplinks = uplink ? ownConduits([ uplink ].concat(this.extraUplinks(raw.ifaces, devs, wlNames, uplink, function(hop, l3) {
+		var uplinks = uplink ? [ uplink ].concat(this.extraUplinks(raw.ifaces, devs, wlNames, uplink, function(hop, l3) {
 			var mac = macOf(hop, l3);
 			return mac ? linePort(mac, l3) : null;
-		}, kernel).slice(0, MAX_LINES))) : [];
+		}, kernel).slice(0, MAX_LINES)) : [];
 		/* A VLAN uplink counted on its offloaded parent keeps the VLAN's own
 		   counters when the parent is bridged, carries another interface or a
 		   sibling VLAN (router-on-a-stick, where offloaded sibling traffic
@@ -1914,6 +1918,9 @@ return baseclass.extend({
 				u.stats = devs[base] && devs[base].statistics ? devs[base].statistics : u.ownStats;
 			}
 		});
+		/* Separate VLANs on one parent have distinct counters. Only sessions
+		   still sharing a device after that check need their own counters. */
+		ownConduits(uplinks);
 		routeWeights(uplinks, kernel);
 		uplinks.forEach(function(u) {
 			u.minus = self.lineVlans(u, devs, raw.ifaces);
