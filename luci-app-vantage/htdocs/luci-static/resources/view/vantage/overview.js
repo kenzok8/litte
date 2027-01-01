@@ -187,7 +187,7 @@ var TILE_RETRY_MS = 60 * 1000;
 var PROXIES_MS = 15 * 1000;
 var PROXIES_IDLE_MS = 60 * 1000;
 var STORE_KEY = 'vantage.hist.v1';
-var VERSION = '1.5.2';                /* this package's, as its Makefile has it (tests/version.test.js) */
+var VERSION = '1.5.3';                /* this package's, as its Makefile has it (tests/version.test.js) */
 var SVGNS = 'http://www.w3.org/2000/svg';
 var HOSTAPD_OBJ = /^[A-Za-z0-9_.-]{1,64}$/;
 
@@ -668,7 +668,7 @@ var STORE_SAVE_MS = 30 * 1000;
    dotted numbers, this one and the kept one alike: anything else kept
    counts as nothing kept, and with a VERSION of another form there is
    no line. */
-var NEWS_URL = 'https://github.com/anothaDev/luci-theme-vantage/blob/v1.5.2/CHANGELOG.md';
+var NEWS_URL = 'https://github.com/anothaDev/luci-theme-vantage/blob/v1.5.3/CHANGELOG.md';
 var SEEN_KEY = 'vantage.seen.v1';
 var VERSION_FORM = /^\d{1,4}(\.\d{1,4}){1,3}$/;
 
@@ -3388,10 +3388,10 @@ return view.extend(Object.assign({
 		txt(el.cpuVal, cpu ? Math.round(cpu.pct) + '%' : fmt.DASH);
 		el.cpuVal.className = 'vt-big vt-tn' + (cpu && cpu.pct >= 90 ? ' vt-t-err' : cpu && cpu.pct >= 70 ? ' vt-t-warn' : '');
 		txt(el.cpuLoad, _('Load avg %s').format(d.load.map(fmt.load).join(' · ')));
-		/* the hottest sensor; each one in the tooltip */
-		var temps = this.st.temps || [];
-		el.cpuTemp.hidden = !temps.length;
-		txt(el.cpuTemp, temps.length ? _('Temperature %s').format(fmt.celsius(temps[0].celsius)) : '');
+		/* the one that stands for the CPU; each one in the tooltip */
+		var temps = this.st.temps || [], temp = insight.cpuTemp(temps);
+		el.cpuTemp.hidden = !temp;
+		txt(el.cpuTemp, temp ? _('Temperature %s').format(fmt.celsius(temp.celsius)) : '');
 		setTitle(el.cpuTemp, temps.map(function(t) { return t.name + ' ' + fmt.celsius(t.celsius); }).join('\n'));
 		patch(el.cpuSpark, [ sparkline(this.st.hist.cpu, [ 1 ], 100, 'vt-spark-cpu', { scale: function() { return '100%'; } }) ]);
 		patch(el.cpuCores, (cpu ? cpu.cores : []).map(function(p, i) {
