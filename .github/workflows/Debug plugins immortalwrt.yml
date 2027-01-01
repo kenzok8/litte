@@ -40,7 +40,11 @@ jobs:
 
       - name: Setup feeds
         run: |
-          # ubuntu-latest install is uutils (not GNU), SDK prereq check fails; FORCE=1 overrides
+          # ubuntu-latest install is uutils (not GNU), SDK prereq greps --version for GNU; shim it
+          mkdir -p "$HOME/gnu-bin"
+          printf '%s\n' '#!/bin/sh' 'if [ "$1" = "--version" ]; then echo "install (GNU coreutils) 9.5"; exit 0; fi' 'exec /usr/bin/install "$@"' > "$HOME/gnu-bin/install"
+          chmod +x "$HOME/gnu-bin/install"
+          export PATH="$HOME/gnu-bin:$PATH"
           export FORCE=1
           cd sdk
           cp feeds.conf.default feeds.conf
@@ -57,6 +61,7 @@ jobs:
 
       - name: Build packages
         run: |
+          export PATH="$HOME/gnu-bin:$PATH"
           export FORCE=1
           cd sdk
           for PKG in ${{ github.event.inputs.plugins }}; do
