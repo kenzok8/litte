@@ -51,16 +51,17 @@ jobs:
           for PKG in ${{ github.event.inputs.plugins }}; do
             ./scripts/feeds install -p packages_ci -f "$PKG"
           done
-          make defconfig
+          # ubuntu-latest install is uutils (not GNU), SDK prereq check fails; FORCE=1 overrides
+          make defconfig FORCE=1
 
       - name: Build packages
         run: |
           cd sdk
           for PKG in ${{ github.event.inputs.plugins }}; do
             echo "::group::Build $PKG"
-            make package/$PKG/download V=s
-            make package/$PKG/check V=s
-            make package/$PKG/compile V=s -j$(nproc)
+            make package/$PKG/download V=s FORCE=1
+            make package/$PKG/check V=s FORCE=1
+            make package/$PKG/compile V=s -j$(nproc) FORCE=1
             echo "::endgroup::"
           done
 
